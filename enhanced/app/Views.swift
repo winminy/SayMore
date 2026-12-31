@@ -688,7 +688,11 @@ struct SettingsView: View {
           }
           Link("키 발급 페이지 열기 ↗", destination: URL(string: "https://aistudio.google.com/apikey")!)
             .font(.callout).underline()
-          Text("로그인 → Create API key → 붙여넣고 저장. 만 18세 이상만 쓸 수 있습니다.")
+          Text("로그인 → Create API key → 붙여넣고 저장. 만 18세 이상, 업무·개발 용도이며 사용할 수 있는 지역이 정해져 있습니다.")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+          Link("지출 상한 설정 ↗", destination: URL(string: "https://aistudio.google.com/spend")!)
+            .font(.callout).underline()
+          Text("유료로 쓰려면 본인 결제 계정에 연결하고 프로젝트 월 상한을 10달러로 거세요. 선불은 최소 충전이 있을 수 있고, 상한은 약 10분 늦게 반영돼 조금 넘을 수 있습니다. 무료 한도나 잔액이 떨어지면 정돈만 건너뛰고 원문이 들어갑니다.")
             .font(.callout).fixedSize(horizontal: false, vertical: true)
           Text("켜면 받아쓴 글과 사전 단어가 Google Gemini로 전송됩니다. 무료 등급은 보낸 글이 Google의 제품 개선에 쓰이거나 사람이 볼 수 있으니 민감한 내용은 끄고 사용하세요.")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

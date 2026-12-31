@@ -19,16 +19,22 @@ Apple Silicon 맥, macOS 15.6 이상, 여유 공간 10GB 이상이 필요합니�
 
 - 설치기가 **내 맥에서** 소스를 빌드하고, 내 맥에서 한 번 만든 인증서(`SayMore Enhanced Local Dev`)로 서명합니다. 개발 도구(Command Line Tools)가 없으면 설치 창을 띄웁니다. 전체 Xcode는 필요 없습니다.
 - uv, Python, 로컬 인식 모델(약 1GB)까지 받고 `/Applications`에 설치합니다. 쓸 수 없으면 `~/Applications`에 설치합니다. `sudo`는 쓰지 않습니다.
-- 끝나면 앱 설정 화면이 열립니다. 권한 세 가지를 켜고, 원하면 본인의 API 키를 넣으세요. 키가 없어도 로컬 인식으로 쓸 수 있습니다.
-- 새 버전은 그 버전의 설치 명령을 다시 실행하세요. 받은 모델과 인증서는 다시 씁니다.
+- 끝나면 앱 설정 화면이 열립니다. 첫 실행에 **'문서' 폴더 접근**을 묻는 창이 뜨면 허용하세요. 단어·참고 문서와 회의 기록을 `문서/SayMore`에 둡니다. 권한 세 가지를 켜고, 원하면 본인의 API 키를 넣으세요. 키가 없어도 로컬 인식으로 쓸 수 있습니다.
+- 새 버전은 그 버전의 설치 명령을 다시 실행하세요. 받은 모델과 인증서는 다시 씁니다. 받다가 끊기면 다 받은 파일은 건너뛰고, 받다 만 파일은 처음부터 받습니다.
+- 설치와 제거 안내는 한국어이고 핵심 안내에는 영어를 함께 적었습니다. 확인어는 `교체`/`replace`, `제거`/`remove` 둘 다 됩니다.
+- **서명 인증서는 내 맥 전용입니다.** 쓰지 않게 되면 제거할 때 함께 지우세요. 남겨 두면 이 계정의 다른 프로그램이 이 인증서로 서명해 SayMore의 마이크·손쉬운 사용 권한을 이어받을 수 있습니다.
 
-제거 (회의 기록이 있는 `문서/SayMore`는 남깁니다):
+제거 (앱, 저장한 API 키, 권한 설정을 지웁니다):
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/uninstall.sh)"
 ```
 
-**English.** On an Apple Silicon Mac with macOS 15.6+ and 10 GB free, paste the install command above into Terminal. It builds the app on your Mac, signs it with a certificate created on your Mac, downloads the local model (about 1 GB) and opens Settings, where you grant permissions and optionally enter your own API keys. No Xcode or `sudo` is needed. Run the uninstall command to remove the app, models, settings and saved keys. Your `Documents/SayMore` folder is kept.
+- 설정, 모델, 진단용 최근 녹음과 글이 있는 `~/Library/Application Support/SayMore Enhanced/`는 **따로 묻고 기본으로 남깁니다.** 서명 인증서도 마찬가지입니다. 회의 기록이 있는 `문서/SayMore`는 건드리지 않습니다.
+- 공개 전 비공개 빌드가 `/Applications`나 `~/Applications`에 있으면 함께 쓰는 지원 폴더와 인증서는 묻지 않고 남깁니다.
+- 공개판을 설치한 흔적(앱 또는 설치기가 남긴 표시)이 없으면 아무것도 지우지 않습니다.
+
+**English.** On an Apple Silicon Mac with macOS 15.6+ and 10 GB free, paste the install command above into Terminal. It builds the app on your Mac, signs it with a certificate created on your Mac, downloads the local model (about 1 GB) and opens Settings, where you grant permissions and optionally enter your own API keys. No Xcode or `sudo` is needed. Allow Documents access when macOS asks. The signing certificate is only for your Mac: if you stop using the app, delete it when you uninstall, because another program in your account could sign with it and inherit SayMore's permissions. The uninstall command removes the app, saved keys and permissions. It asks separately before deleting the app data folder (settings, models, recent dictation audio and text) and the certificate, and keeps both by default. Your `Documents/SayMore` folder is kept. Confirmation words can be typed as `replace` and `remove`.
 
 ## 먼저 확인할 것
 
@@ -48,6 +54,8 @@ ElevenLabs로 말하는 동안 음성을 전송해 실시간으로 인식합니�
 ### 소스에서 직접 빌드
 
 저장소 루트에서 아래 명령을 실행하세요. 이후 시험 명령도 `enhanced/`에서 실행합니다.
+
+저장소를 둔 **폴더 경로에 한글이 있으면** `swiftc`가 `Trace/BPT trap`으로 멈춥니다. 영문 경로에 받으세요. (Building fails if the source path contains Korean characters.)
 
 ```sh
 cd enhanced
@@ -101,6 +109,8 @@ open "build/SayMore Enhanced.app"
 
 ### API 키 넣기
 
+ElevenLabs는 만 18세 이상만 쓸 수 있고 **무료 요금제는 비상업 용도만** 허용합니다. 무료 크레딧은 월 1만이며 다 쓰면 로컬로 인식합니다. 원문: [이용 약관](https://elevenlabs.io/terms-of-use), [유럽경제지역·스위스·영국용 약관](https://elevenlabs.io/terms-of-use-eu), [요금](https://elevenlabs.io/pricing) (2026년 12월 31일 확인).
+
 1. [ElevenLabs](https://elevenlabs.io/app/settings/api-keys)에서 API 키를 만듭니다.
 2. **설정 → 받아쓰기 엔진**의 입력칸에 붙여넣고 **저장**을 누릅니다.
 3. 저장이 끝나면 아래 상태가 **저장됨, 첫 받아쓰기 때 확인**으로 바뀌고 다음 녹음부터 ElevenLabs를 씁니다. 첫 받아쓰기가 성공하면 **사용 가능**으로 표시됩니다. 저장에 실패하면 같은 곳에 안내가 나오고 입력한 키가 남아 있으니 **저장**을 다시 누르세요.
@@ -140,6 +150,16 @@ ElevenLabs에 접속하지 못하거나 도중에 끊기면 녹음 전체를 로
 ## 문장 정돈
 
 **설정 → 문장 정돈**에서 받아쓴 글을 다듬는 기능을 켜고 끌 수 있습니다. 키는 [Google AI Studio](https://aistudio.google.com/apikey)에서 발급받아 같은 화면에 입력하세요. 기본값은 꺼짐이며, Gemini API 키를 저장하면 켜집니다. 언제든 다시 끌 수 있고 재시작 후에도 유지됩니다.
+
+### Gemini 이용 조건과 요금
+
+- 만 18세 이상만 쓸 수 있습니다. 약관은 Gemini API를 **업무·개발 용도**로 정하고 있으며 일반 소비자용이 아닙니다.
+- [사용할 수 있는 지역](https://ai.google.dev/gemini-api/docs/available-regions)이 정해져 있습니다. 유럽경제지역·스위스·영국 사용자에게 앱을 제공할 때는 유료 서비스만 써야 합니다.
+- 유료로 쓰려면 **각자 자기 결제 계정**에 키의 프로젝트를 연결하고, [AI Studio의 지출 화면](https://aistudio.google.com/spend)에서 **프로젝트 월 상한을 10달러**로 거세요.
+- 선불 방식이면 최소 충전액(보통 5달러)이 있을 수 있습니다. 상한은 반영이 약 10분 늦어 조금 넘을 수 있습니다.
+- 무료 한도나 잔액이 떨어지면 **정돈만 건너뛰고 원문이 들어갑니다.** 받아쓰기는 계속됩니다.
+- 원문: [이용 약관](https://ai.google.dev/gemini-api/terms), [결제 안내](https://ai.google.dev/gemini-api/docs/billing) (2026년 12월 31일 확인).
+
 
 - 정돈을 켜면 바꿔 쓰기를 적용한 글과 키워드 파일의 단어가 Google Gemini(`gemini-3.5-flash-lite`, 추론 최소 설정 `MINIMAL`)로 전송됩니다. **무료 등급은 보낸 글이 Google의 제품 개선에 쓰이거나 사람이 볼 수 있으니 민감한 내용은 끄고 사용하세요.**
 - API 키는 macOS 로그인 키체인에 저장하며 요청 헤더(`x-goog-api-key`)로만 보냅니다. 설정 파일과 진단 기록에는 남기지 않습니다.
@@ -193,13 +213,13 @@ SayMore Enhanced (`com.saymore.enhanced`) is a menu bar app for Korean dictation
 
 **Usage.** Hold both right modifiers for 0.6 seconds, speak when the recording pill appears and release both to finish. Adding another key invalidates the gesture and cancels an active hold. Tap and release both keys to toggle hands-free recording. You can also start dictation from the menu bar and click the bars to finish. Cancel from the menu bar while recording or recognizing. This discards the recording. The app uses the clipboard and checks focus before paste. Edit the last result under 맥락·사전 → 사전 to propose replacements. Open 맥락·사전 → 이번 회의 to paste an agenda. Click the meeting timer to collapse or expand the live transcript and controls. Context updates apply from the next speech segment. The panel shows finalized sentences by default. Enable 실시간 미리보기 for gray drafts every two seconds while speaking. Scroll up to pause following and return to the bottom to resume. Collapse the panel or turn off 실시간 미리보기 under 설정 → 녹음 to save power. Only final text is saved. Dictation pastes once after recording ends. For local recognition, on-demand loading starts alongside recording and releases the worker after 30 idle minutes. Settings also offer always-on mode and an adjustable timeout.
 
-**Dictation engine.** Choose ElevenLabs or 로컬 (local) under 설정 → 받아쓰기 엔진. For real-time dictation, create a key in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys), paste it there and click 저장. The key is stored in the macOS login keychain. The status below the field shows when saving has finished or failed, and the first dictation verifies the key. If saving fails, the key stays in the field so you can click 저장 again. Choosing 로컬 or deleting the key takes effect immediately, even while recording: sending stops and the whole recording is recognized locally. Choosing ElevenLabs or saving a key applies from the next recording. If ElevenLabs fails for any reason, the app recognizes the whole recording again locally and enters the text once. It retries ElevenLabs on the next dictation after a connection problem, and after one hour when the quota runs out, or sooner if you click 다시 연결. After a key, permission, terms or configuration error it stays local until you save a key again, click 다시 연결 or restart the app.
+**Dictation engine.** Choose ElevenLabs or 로컬 (local) under 설정 → 받아쓰기 엔진. ElevenLabs requires age 18+, its free plan is for non-commercial use only and has 10k credits a month ([terms](https://elevenlabs.io/terms-of-use), [EEA/UK/CH terms](https://elevenlabs.io/terms-of-use-eu), [pricing](https://elevenlabs.io/pricing)). For real-time dictation, create a key in [ElevenLabs](https://elevenlabs.io/app/settings/api-keys), paste it there and click 저장. The key is stored in the macOS login keychain. The status below the field shows when saving has finished or failed, and the first dictation verifies the key. If saving fails, the key stays in the field so you can click 저장 again. Choosing 로컬 or deleting the key takes effect immediately, even while recording: sending stops and the whole recording is recognized locally. Choosing ElevenLabs or saving a key applies from the next recording. If ElevenLabs fails for any reason, the app recognizes the whole recording again locally and enters the text once. It retries ElevenLabs on the next dictation after a connection problem, and after one hour when the quota runs out, or sooner if you click 다시 연결. After a key, permission, terms or configuration error it stays local until you save a key again, click 다시 연결 or restart the app.
 
 **Failed recordings.** A dictation recording is kept when local recognition also fails, or when sleep, screen lock or a microphone change stops it. Recordings shorter than 0.3 seconds are not kept. Local recognition is stopped, and the recording kept, if the engine gives no response for three minutes plus the length of the recording. Before the first installation finishes, the limit is 30 minutes longer. Meetings have no such limit. Click 다시 인식 to recognize one recording at a time locally, then copy the result under 맥락·사전 → 사전. Results of consecutive retries are appended until you dictate again. Click 버리기 and confirm to discard only the oldest one. Up to 60 minutes in total are kept, and the oldest are dropped first. The latest recording is always kept. Recordings are held only in memory and are lost when you quit.
 
 **What is sent.** With ElevenLabs, dictation audio and keywords are sent to and retained on servers in the United States. Free accounts cannot turn retention off. Choose 로컬 for sensitive speech. Meeting audio, selected people and meeting documents, and replacement rules are not sent to ElevenLabs. Any keyword adds a keyterm fee of $0.05 per hour (as of December 2026). An empty keyword list adds none. If **문장 정돈** (dictation polishing) is enabled, the dictation text after replacements and the keywords are sent to Google Gemini (`gemini-3.5-flash-lite`). On the free tier, submitted text may be used to improve Google products and read by human reviewers; turn polishing off for sensitive content.
 
-**Dictation polishing.** To keep text on your Mac, leave polishing off even when using local recognition. It is off by default. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Saving a Gemini API key under 설정 → 문장 정돈 stores it in the macOS login keychain and turns polishing on. You can turn it off at any time and the choice persists across restarts. Dictations of 5 or fewer non-whitespace characters skip the API call. Requests use `x-goog-api-key` with minimal thinking (`thinkingLevel: MINIMAL`), time out after 5 seconds, and fall back to the raw text on timeout, errors, safety blocks, or `MAX_TOKENS` truncation. Only explicit daily limits pause until midnight PT. Other 429 responses use the server delay or exponential backoff. After HTTP 402, check billing and reconnect. When polished, **원문으로 되돌리기** and **원문 복사** appear under 맥락·사전 → 사전. Diagnostics record `polished`, `polishMs`, and `polishFailure` without keys or headers.
+**Dictation polishing.** To keep text on your Mac, leave polishing off even when using local recognition. It is off by default. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Saving a Gemini API key under 설정 → 문장 정돈 stores it in the macOS login keychain and turns polishing on. You can turn it off at any time and the choice persists across restarts. Dictations of 5 or fewer non-whitespace characters skip the API call. Requests use `x-goog-api-key` with minimal thinking (`thinkingLevel: MINIMAL`), time out after 5 seconds, and fall back to the raw text on timeout, errors, safety blocks, or `MAX_TOKENS` truncation. Only explicit daily limits pause until midnight PT. Other 429 responses use the server delay or exponential backoff. After HTTP 402, check billing and reconnect. The Gemini API requires age 18+, is meant for professional or business use rather than consumer use, and is only available in [listed regions](https://ai.google.dev/gemini-api/docs/available-regions); apps offered to users in the EEA, Switzerland or the UK must use paid services ([terms](https://ai.google.dev/gemini-api/terms)). To pay, link the key's project to **your own** billing account and set a **$10 monthly project spend cap** on the [AI Studio spend page](https://aistudio.google.com/spend). Prepay accounts may require a minimum purchase (usually $5), and the cap can lag by about 10 minutes, so you may go slightly over ([billing](https://ai.google.dev/gemini-api/docs/billing)). When the free quota or your balance runs out, only polishing is skipped and the raw text is entered. When polished, **원문으로 되돌리기** and **원문 복사** appear under 맥락·사전 → 사전. Diagnostics record `polished`, `polishMs`, and `polishFailure` without keys or headers.
 
 **Keywords and replacements.** ElevenLabs receives hints only from `키워드.txt` and connects without hints if it is empty. Keywords (단어) are hints given before recognition and may not always take effect. Replacements (바꿔 쓰기) run on the Mac after recognition with either engine and always change matching text. 맨 위로 cannot move a word ending in a period, exclamation mark or question mark. Reorder those in the 키워드 document under 기본 맥락, followed by a comma.
 
@@ -242,12 +262,14 @@ python3 tests/metrics.py "$CASE_DIR/trace.json"
 `scripts/install.sh`의 `COMMIT=RELEASE_COMMIT` 자리는 저장소에서 바꾸지 않습니다. 릴리스에 올릴 사본에만 그 버전의 40자 커밋 해시를 적습니다. 커밋을 푸시한 뒤 저장소 루트에서 실행하세요.
 
 ```sh
-out=$(mktemp -d)
-sed "s/^COMMIT=RELEASE_COMMIT$/COMMIT=$(git rev-parse HEAD)/" enhanced/scripts/install.sh >"$out/install.sh"
-grep -E '^COMMIT=[0-9a-f]{40}$' "$out/install.sh"
-cp enhanced/scripts/uninstall.sh "$out/"
-shasum -a 256 "$out"/*.sh
+out=$(mktemp -d) && commit=$(git rev-parse HEAD) &&
+  git show "$commit:enhanced/scripts/install.sh" | sed "s/^COMMIT=RELEASE_COMMIT$/COMMIT=$commit/" >"$out/install.sh" &&
+  grep -qx "COMMIT=$commit" "$out/install.sh" &&
+  git show "$commit:enhanced/scripts/uninstall.sh" >"$out/uninstall.sh" &&
+  shasum -a 256 "$out"/*.sh && echo "$out"
 ```
+
+작업 폴더가 아니라 커밋에 든 내용을 꺼내며, 한 단계라도 실패하면 거기서 멈춥니다.
 
 `enhanced-v<버전>` 태그를 그 커밋에 만들고 두 파일을 릴리스에 첨부합니다. 릴리스 설명에 위 SHA-256을 적고, 버전이 바뀌면 README의 두 명령에 있는 태그도 함께 고칩니다.
 

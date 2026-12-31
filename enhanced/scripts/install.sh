@@ -33,6 +33,19 @@ cleanup() {
   if [ -n "$WORK" ] && [ -d "$WORK" ]; then rm -rf "${WORK:?}"; fi
 }
 
+# 강제 종료된 지난 실행이 남긴 것 가운데 이 설치기가 만든 것이 분명한 것만 지운다. 잠금을 잡은 뒤에만 부른다.
+remove_leftovers() {
+  local path
+  for path in "${TMPDIR:-/tmp}"/saymore-install.??????; do
+    [ -d "$path" ] && [ ! -L "$path" ] && [ -O "$path" ] && [ -f "$path/.saymore-install" ] || continue
+    rm -rf "${path:?}"
+  done
+  for path in "$1/.$NAME.new."*; do
+    [ -d "$path" ] && [ ! -L "$path" ] && [[ ${path##*.} =~ ^[0-9]+$ ]] || continue
+    rm -rf "${path:?}"
+  done
+}
+
 wait_until_closed() {
   while [ -n "$(lsappinfo find "bundleid=$BUNDLE_ID" 2>/dev/null)" ] ||
     { [ -n "$OLD_FOUND" ] && [ -n "$(lsappinfo find "bundleid=$OLD_FOUND" 2>/dev/null)" ]; }; do
@@ -75,13 +88,13 @@ main() {
     say ""
     say "예전 비공개 SayMore Enhanced 가 있습니다: $old"
     say "교체하면 그 앱 대신 공개판을 씁니다. 모델과 설정은 그대로 두고, 권한과 API 키는 다시 넣어야 합니다."
-    ask "교체하려면 '교체' 를 입력하세요. 그냥 Enter 를 누르면 그만둡니다:"
-    [ "$REPLY" = 교체 ] || die "아무것도 바꾸지 않았습니다."
+    ask "교체하려면 '교체'(replace) 를 입력하세요. 그냥 Enter 를 누르면 그만둡니다:"
+    case "$REPLY" in 교체 | replace) ;; *) die "아무것도 바꾸지 않았습니다." ;; esac
   fi
   if [ -e "$SYSTEM_APPS/SayMore.app" ]; then
     say "원래 SayMore 는 그대로 둡니다. 기본 단축키가 겹치고 '문서/SayMore' 폴더를 함께 씁니다."
   fi
-  ask "계속하려면 Enter, 그만두려면 Ctrl+C 를 누르세요."
+  ask "계속하려면 Enter, 그만두려면 Ctrl+C 를 누르세요. (Enter to continue, Ctrl+C to quit)"
 
   say "[1/6] 맥 확인"
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || die "Apple Silicon(M1 이상) 맥이 필요합니다."
@@ -97,8 +110,13 @@ main() {
   [ -w "$apps" ] || die "$apps 에 쓸 수 없습니다. 관리자 계정에서 실행하세요."
 
   say "[2/6] 개발 도구 확인"
-  local sdk
+  local sdk problem tries=0
   while ! sdk=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || ! xcrun --find swiftc >/dev/null 2>&1; do
+    # 설치로 풀리지 않는 실패는 되풀이하지 않고 이유를 보여준다.
+    problem=$(xcrun --sdk macosx --find swiftc 2>&1 >/dev/null || :)
+    case "$problem" in *license*) die "Xcode 사용권에 동의해야 합니다. 터미널에서 'sudo xcodebuild -license' 를 실행한 뒤 다시 실행하세요." ;; esac
+    [ "$tries" -lt 3 ] || die "개발 도구를 쓸 수 없습니다. $problem"
+    tries=$((tries + 1))
     say "      창이 뜨면 '설치' 를 누르세요."
     xcode-select --install >/dev/null 2>&1 || :
     ask "      설치가 끝나면 Enter 를 누르세요."
@@ -110,11 +128,21 @@ main() {
   trap 'exit 129' HUP
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  # 동시에 두 번 실행하면 서로의 앱을 지울 수 있다. 홈 폴더에 거는 잠금은 파일을 만들지 않고,
+  # 설치가 어떻게 끝나든 커널이 풀어 준다.
+  exec 9<"$HOME"
+  # 잠금은 셸이 연 9번에 걸리므로 perl 이 끝나도 남는다. 예전 macOS 의 lockf 는 번호를 못 받을 수 있다.
+  lock_fd 9 || die "다른 SayMore 설치가 진행 중입니다. 끝난 뒤 다시 실행하세요."
+  remove_leftovers "$apps"
   WORK=$(mktemp -d "${TMPDIR:-/tmp}/saymore-install.XXXXXX")
+  : >"$WORK/.saymore-install"
 
   say "[3/6] 서명 인증서 준비"
   say "      'codesign 이 키를 사용하려고 합니다' 창이 뜨면"
   say "      맥 로그인 암호를 넣고 '항상 허용' 을 누르세요."
+  say "      (If macOS asks about codesign, enter your login password and click Always Allow.)"
+  say "      이 인증서는 이 맥에서만 씁니다. SayMore 를 쓰지 않게 되면 제거할 때 함께 지우세요."
+  say "      남겨 두면 이 계정의 다른 프로그램이 이 인증서로 서명해 SayMore 의 권한을 이어받을 수 있습니다."
   local identity
   identity=$(find_identity)
   [ -n "$identity" ] || { make_certificate; identity=$(find_identity); }
@@ -142,9 +170,12 @@ main() {
 
   say "[5/6] 로컬 인식 모델 준비 (약 1GB)"
   mkdir -p "$support"
-  chmod 700 "$support"
+  # 바로 가기면 가리키는 폴더의 권한이 바뀌므로 그대로 둔다.
+  if [ -L "$support" ]; then say "      지원 폴더가 바로 가기(링크)라 권한은 바꾸지 않습니다."; else chmod 700 "$support"; fi
+  # 제거 스크립트는 이 표시나 공개판 앱이 있을 때만 지운다.
+  : >"$support/.installed-by-enhanced"
   install_uv "$support"
-  prepare_model "$built" "$support" || die "모델을 준비하지 못했습니다. 다시 실행하면 받은 곳부터 이어집니다."
+  prepare_model "$built" "$support" || die "모델을 준비하지 못했습니다. 다시 실행하면 다 받은 파일은 다시 받지 않고, 받다 만 파일은 처음부터 받습니다."
 
   say "[6/6] 앱 설치와 실행"
   wait_until_closed
@@ -166,9 +197,17 @@ main() {
     # 직접 만들지 않은 비공개 앱은 남긴다. 같은 공개판의 옛 빌드만 지운다.
     if [ "$(bundle_id "$BACKUP")" = "$BUNDLE_ID" ]; then rm -rf "${BACKUP:?}"; else say "예전 앱은 남겨 두었습니다: $BACKUP"; fi
   fi
-  open "$TARGET" --args --setup || say "앱을 직접 열어 주세요: $TARGET"
+  # 이전 실행이 교체 도중 강제 종료돼 남긴 공개판 사본. 새 앱을 확인한 뒤에만 지운다.
+  local leftover
+  for leftover in "$apps/$NAME (이전 "????????-??????").app"; do
+    [ -d "$leftover" ] && [ ! -L "$leftover" ] && [ "$(bundle_id "$leftover")" = "$BUNDLE_ID" ] || continue
+    rm -rf "${leftover:?}"
+  done
+  open "$TARGET" --args --setup 9<&- || say "앱을 직접 열어 주세요: $TARGET"
   finish
 }
+
+lock_fd() { /usr/bin/perl -MFcntl=:flock -e 'open(my $h, "<&=", $ARGV[0]) or exit 1; flock($h, LOCK_EX | LOCK_NB) or exit 1' "$1"; }
 
 find_identity() {
   security find-identity -p codesigning |
@@ -194,7 +233,7 @@ CNF
   # 개인 키 파일은 이 계정만 읽을 수 있는 임시 폴더에 두고 넣자마자 지운다.
   (umask 077 && /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$WORK/cert.cnf" \
     -keyout "$WORK/key.pem" -out "$WORK/cert.pem" 2>/dev/null) || die "인증서를 만들지 못했습니다."
-  security import "$WORK/key.pem" -k "$keychain" -T /usr/bin/codesign >/dev/null || die "키체인에 키를 넣지 못했습니다."
+  security import "$WORK/key.pem" -k "$keychain" -x -T /usr/bin/codesign >/dev/null || die "키체인에 키를 넣지 못했습니다."
   rm -f "${WORK:?}/key.pem"
   security import "$WORK/cert.pem" -k "$keychain" >/dev/null || die "키체인에 인증서를 넣지 못했습니다."
 }
@@ -238,17 +277,26 @@ prepare_model() {
 finish() {
   cat <<'TEXT'
 
-설치가 끝났습니다. 앱 설정 화면이 열립니다.
+설치가 끝났습니다. 앱 설정 화면이 열립니다. (Done. Settings will open.)
 
 1. 권한: "권한" 항목에서 마이크, 입력 모니터링, 손쉬운 사용의
    "설정 열기"를 누르고 스위치를 켜세요. 끝나면 앱을 종료하고 다시 여세요.
+   '문서' 폴더 접근을 묻는 창이 뜨면 허용하세요.
+   (Turn on Microphone, Input Monitoring and Accessibility, allow Documents access, then reopen.)
 2. 받아쓰기 키(선택): https://elevenlabs.io/app/settings/api-keys
    가입 → 키 만들기(음성 인식 권한만, 크레딧 상한 설정) → 앱에 붙여넣고 저장
+   만 18세 이상. 무료 요금제는 비상업 용도만 되고 월 1만 크레딧입니다.
+   (Optional. 18+. The free plan is non-commercial only, 10k credits a month.)
 3. 문장 정돈 키(선택): https://aistudio.google.com/apikey
    로그인 → Create API key → 앱에 붙여넣고 저장
-키를 넣지 않아도 로컬 인식으로 바로 쓸 수 있습니다.
+   만 18세 이상, 업무·개발 용도. 사용할 수 있는 지역이 정해져 있습니다.
+   유료로 쓰려면 본인 결제 계정에 연결하고 https://aistudio.google.com/spend 에서
+   프로젝트 월 상한을 10달러로 거세요. 자세한 내용은 README 에 있습니다.
+   (Optional. 18+, professional use, region limits. If you pay, use your own billing
+   account and set a $10 monthly project cap at the spend page above.)
+키를 넣지 않아도 로컬 인식으로 바로 쓸 수 있습니다. (Works locally without keys.)
 업데이트 뒤 키체인 창이 뜨면 "항상 허용"을 누르세요.
-사용: 오른쪽 ⌘ + 오른쪽 ⌥ 를 누른 채 말하고 떼세요.
+사용: 오른쪽 ⌘ + 오른쪽 ⌥ 를 누른 채 말하고 떼세요. (Hold right ⌘ + right ⌥ and speak.)
 TEXT
 }
 

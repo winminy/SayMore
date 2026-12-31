@@ -21,6 +21,7 @@ fake df <<'F'
 printf 'h\nd 1 1 %s 1%% /\n' $((${FAKE_FREE_GB:-50} * 1048576))
 F
 fake xcrun <<'F'
+[ -z "${FAKE_XCRUN_ERROR:-}" ] || { echo "$FAKE_XCRUN_ERROR" >&2; exit 1; }
 case "$*" in *--show-sdk-version) echo "${FAKE_SDK:-26.0}" ;; *) echo /fake/swiftc ;; esac
 F
 fake xcode-select <<'F'
@@ -42,8 +43,17 @@ F
 fake codesign <<'F'
 for last; do :; done
 case "$*" in
-  "-d -r-"*) if [ -n "${FAKE_ADHOC:-}" ]; then echo 'designated => cdhash H"00"'; else echo 'designated => certificate leaf = H"ab"'; fi ;;
-  --verify*) [ "$last" != "${FAKE_BAD_APP:-}" ] || exit 1 ;;
+  "-d -r-"*)
+    adhoc=${FAKE_ADHOC:-}
+    case "$last" in *.app) adhoc=${FAKE_ADHOC_APP:-$adhoc} ;; esac
+    if [ -n "$adhoc" ]; then echo 'designated => cdhash H"00"'; else echo 'designated => certificate leaf = H"ab"'; fi ;;
+  --verify*)
+    [ "$last" != "${FAKE_BAD_APP:-}" ] || exit 1
+    # 시험이 직접 띄우고 PID를 적어 둔 설치 프로세스에만 신호를 보낸다.
+    if [ -n "${FAKE_SIGNAL:-}" ] && [ "$last" = "${FAKE_SIGNAL_AT:-}" ]; then
+      while [ ! -s "$STATE/pid" ]; do sleep 0.1; done
+      kill -"$FAKE_SIGNAL" "$(cat "$STATE/pid")"
+    fi ;;
 esac
 F
 fake git <<'F'
@@ -81,14 +91,21 @@ E
 F
 
 # ---- 시험 도구 ----
+assign() { # <파일> <변수> <값>: 따옴표나 sed 특수문자가 든 경로도 그대로 넣는다.
+  KEY=$2 VALUE=$(/bin/bash -c 'printf %q "$1"' _ "$3") awk \
+    'index($0, ENVIRON["KEY"] "=") == 1 { print ENVIRON["KEY"] "=" ENVIRON["VALUE"]; next } { print }' "$1" >"$1.new"
+  mv "$1.new" "$1"
+}
 prepare() { # 새 시험 환경
   S="$T/$1"
   mkdir -p "$S/state" "$S/home" "$S/system" "$S/tmp"
   cp "$T/build.sh" "$T/uv.tar.gz" "$S/"
   sha=$(shasum -a 256 "$T/uv.tar.gz" | cut -d ' ' -f 1)
-  sed -e "s/^COMMIT=.*/COMMIT=$HEAD/" -e "s/^UV_SHA256=.*/UV_SHA256=$sha/" -e "s|^SYSTEM_APPS=.*|SYSTEM_APPS=$S/system|" \
-    "$src/scripts/install.sh" >"$S/install.sh"
-  sed "s|^SYSTEM_APPS=.*|SYSTEM_APPS=$S/system|" "$src/scripts/uninstall.sh" >"$S/uninstall.sh"
+  cp "$src/scripts/install.sh" "$src/scripts/uninstall.sh" "$S/"
+  assign "$S/install.sh" COMMIT "$HEAD"
+  assign "$S/install.sh" UV_SHA256 "$sha"
+  assign "$S/install.sh" SYSTEM_APPS "$S/system"
+  assign "$S/uninstall.sh" SYSTEM_APPS "$S/system"
   APP="$S/system/$NAME.app" SUPPORT="$S/home/Library/Application Support/$NAME"
   : >"$S/state/log"
 }
@@ -98,6 +115,17 @@ sandbox() { # <스크립트> <입력> [환경변수=값]...
   printf "$input" | env -i PATH="$T/fake:/usr/bin:/bin" HOME="$S/home" TMPDIR="$S/tmp/" STATE="$S/state" LANG=en_US.UTF-8 "$@" /bin/bash "$S/$script" >"$S/out" 2>&1
 }
 install() { input=$1; shift; sandbox install.sh "$input" "$@"; }
+signalled() { # <신호> <신호를 보낼 때 검사 중인 앱> <입력>: 종료 코드를 code에 남긴다.
+  rm -f "$S/state/pid"
+  printf "$3" >"$S/input"
+  set -m # 배경 작업이 INT를 무시하지 않게 한다.
+  env -i PATH="$T/fake:/usr/bin:/bin" HOME="$S/home" TMPDIR="$S/tmp/" STATE="$S/state" LANG=en_US.UTF-8 \
+    FAKE_VERSION=9 FAKE_SIGNAL="$1" FAKE_SIGNAL_AT="$2" /bin/bash "$S/install.sh" <"$S/input" >"$S/out" 2>&1 &
+  echo $! >"$S/state/pid"
+  code=0
+  wait $! || code=$?
+  set +m
+}
 existing() { # <앱 경로> <식별자>
   mkdir -p "$1/Contents"
   echo "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>$2</string></dict></plist>" >"$1/Contents/Info.plist"
@@ -118,7 +146,7 @@ install '\n' || fail "종료 코드"
 [ -x "$SUPPORT/bin/uv" ] || fail "uv 없음"
 has "open $APP --args --setup" "$S/state/log" || fail "설정 화면"
 has "███████░░░ 68%" "$S/out" || fail "진행 막대"
-has "-T /usr/bin/codesign" "$S/state/log" || fail "codesign 허용"
+has "-x -T /usr/bin/codesign" "$S/state/log" || fail "codesign 허용, 내보내기 금지"
 ! grep -Eq 'PRIVATE KEY|generic-password' "$S/state/log" || fail "키가 인자에 있음"
 clean
 ok
@@ -132,7 +160,7 @@ install '\n' FAKE_VERSION=2 || fail "종료 코드"
 clean
 ok
 
-for failure in FAIL_FETCH=1 FAKE_HEAD=ffff FAIL_BUILD=1 FAIL_MODEL=1 FAKE_ADHOC=1 FAKE_OS=15.5 FAKE_FREE_GB=2 FAKE_SDK=15.4 "FAKE_BAD_APP=$APP"; do
+for failure in FAIL_FETCH=1 FAKE_HEAD=ffff FAIL_BUILD=1 FAIL_MODEL=1 FAKE_ADHOC=1 FAKE_OS=15.5 FAKE_FREE_GB=2 FAKE_SDK=15.4 FAKE_ADHOC_APP=1 "FAKE_BAD_APP=$APP"; do
   case_name="실패 복구 ${failure%%=*}"
   if install '\n\n' FAKE_VERSION=3 "$failure"; then fail "성공으로 끝남"; fi
   [ "$(version)" = 2 ] || fail "기존 앱이 바뀜"
@@ -140,6 +168,56 @@ for failure in FAIL_FETCH=1 FAKE_HEAD=ffff FAIL_BUILD=1 FAIL_MODEL=1 FAKE_ADHOC=
   clean
   ok
 done
+
+case_name="신호 중단은 옛 앱을 되돌림"
+for pair in HUP:129 INT:130 TERM:143; do
+  signalled "${pair%:*}" "$APP" '\n\n'
+  [ "$code" = "${pair#*:}" ] || fail "${pair%:*} 종료 코드 $code"
+  [ "$(version)" = 2 ] || fail "${pair%:*} 뒤 앱이 바뀜"
+  [ "$(ls -A "$S/system")" = "$NAME.app" ] || fail "${pair%:*} 뒤 흔적"
+  clean
+done
+ok
+
+case_name="다른 설치가 진행 중이면 중단"
+exec 8<"$S/home" # 다른 설치가 잡은 잠금을 흉내 낸다.
+/usr/bin/perl -MFcntl=:flock -e 'open(my $h, "<&=", 8) or exit 1; flock($h, LOCK_EX | LOCK_NB) or exit 1'
+if install '\n\n' FAKE_VERSION=3; then fail "성공으로 끝남"; fi
+exec 8<&-
+has "진행 중" "$S/out" && [ "$(version)" = 2 ] || fail "잠금을 무시함"
+ok
+
+case_name="강제 종료가 남긴 것만 치움"
+mkdir -p "$S/tmp/saymore-install.AbC123" "$S/tmp/saymore-install.NoMark" "$S/system/.$NAME.new.4242" "$S/system/.$NAME.new.mine"
+: >"$S/tmp/saymore-install.AbC123/.saymore-install"
+existing "$S/system/$NAME (이전 20260101-000000).app" com.saymore.enhanced
+existing "$S/system/$NAME (이전 20260101-000001).app" com.example.saymoreenhanced
+install '\n\n' FAKE_VERSION=4 || fail "종료 코드"
+[ "$(version)" = 4 ] || fail "설치 안 됨"
+[ ! -e "$S/tmp/saymore-install.AbC123" ] && [ ! -e "$S/system/.$NAME.new.4242" ] &&
+  [ ! -e "$S/system/$NAME (이전 20260101-000000).app" ] || fail "찌꺼기가 남음"
+[ -d "$S/tmp/saymore-install.NoMark" ] && [ -d "$S/system/.$NAME.new.mine" ] &&
+  [ -d "$S/system/$NAME (이전 20260101-000001).app" ] || fail "남의 것을 지움"
+ok
+
+case_name="개발 도구가 다른 이유로 실패하면 멈춤"
+prepare xcrun
+if install '\n\n\n\n\n' FAKE_XCRUN_ERROR="You have not agreed to the Xcode license"; then fail "성공으로 끝남"; fi
+has "xcodebuild -license" "$S/out" || fail "라이선스 안내 없음"
+if install '\n\n\n\n\n\n' FAKE_XCRUN_ERROR="broken toolchain"; then fail "성공으로 끝남"; fi
+has "broken toolchain" "$S/out" && [ "$(grep -c '^xcode-select ' "$S/state/log")" = 3 ] || fail "끝없이 반복하거나 이유를 숨김"
+ok
+
+case_name="지원 폴더가 링크면 권한을 바꾸지 않음"
+prepare supportlink
+mkdir -p "$S/elsewhere" "$S/home/Library/Application Support"
+chmod 755 "$S/elsewhere"
+ln -s "$S/elsewhere" "$SUPPORT"
+install '\n' || fail "종료 코드"
+[ "$(stat -f %Lp "$S/elsewhere")" = 755 ] || fail "권한이 바뀜"
+sandbox uninstall.sh '제거\ny\n\n' || fail "제거 종료 코드"
+[ -L "$SUPPORT" ] && [ -f "$S/elsewhere/.installed-by-enhanced" ] && has "직접 지우세요" "$S/out" && ! has "지원 폴더 삭제" "$S/out" || fail "링크 처리"
+ok
 
 case_name="잘못된 내려받기"
 prepare badsum
@@ -164,6 +242,20 @@ case_name="예전 비공개 앱 교체"
 install '교체\n\n' || fail "종료 코드"
 [ "$(version)" = 1 ] || fail "교체 안 됨"
 [ "$(cat "$S/system/$NAME (이전 "*").app/Contents/version")" = old ] || fail "예전 앱을 남기지 않음"
+ok
+
+case_name="A 교체한 뒤 제거해도 지원 폴더와 인증서를 남김"
+: >"$S/state/log"
+sandbox uninstall.sh '제거\ny\ny\n' || fail "종료 코드"
+[ ! -e "$APP" ] && [ -d "$SUPPORT" ] && [ -d "$S/system/$NAME (이전 "*").app" ] && ! grep -q '^security delete-identity' "$S/state/log" || fail "지운 대상이 다름"
+ok
+
+case_name="영어 확인어"
+prepare english
+existing "$APP" com.example.saymoreenhanced
+install 'replace\n\n' || fail "교체"
+sandbox uninstall.sh 'remove\n' || fail "제거"
+[ ! -e "$APP" ] || fail "안 지움"
 ok
 
 case_name="다른 위치의 예전 비공개 앱"
@@ -210,12 +302,12 @@ for target in install uninstall; do
   n=1
   while [ "$n" -le "$end" ]; do
     head -c "$n" "$S/full" >"$S/$target.sh"
-    sandbox "$target.sh" '제거\n\ny\n' || :
+    sandbox "$target.sh" '제거\ny\ny\n' || :
     [ ! -s "$S/state/log" ] && [ "$(version)" = old ] && [ -d "$SUPPORT" ] && [ -z "$(ls -A "$S/tmp")" ] || fail "$n 바이트에서 실행됨"
     n=$((n + 137))
   done
   head -c "$end" "$S/full" >"$S/$target.sh"
-  sandbox "$target.sh" '제거\n\ny\n' || :
+  sandbox "$target.sh" '제거\ny\ny\n' || :
   [ ! -s "$S/state/log" ] && [ "$(version)" = old ] || fail "마지막 줄 앞에서 실행됨"
 done
 ok
@@ -229,27 +321,79 @@ if sandbox uninstall.sh '\n'; then fail "성공으로 끝남"; fi
 [ -d "$APP" ] && [ -d "$SUPPORT" ] || fail "지움"
 ok
 
-case_name="제거"
-sandbox uninstall.sh '제거\n\n' || fail "종료 코드"
-[ ! -e "$APP" ] && [ ! -e "$SUPPORT" ] && [ -d "$S/home/Documents/SayMore" ] || fail "남기거나 지운 대상이 다름"
+case_name="제거는 기본으로 앱과 키만"
+sandbox uninstall.sh '제거\n\n\n' || fail "종료 코드"
+[ ! -e "$APP" ] && [ -d "$SUPPORT/models" ] && [ -d "$S/home/Documents/SayMore" ] || fail "남기거나 지운 대상이 다름"
 [ "$(grep -c '^security delete-generic-password -s com.saymore.enhanced -a ' "$S/state/log")" = 2 ] || fail "키"
 [ "$(grep -c '^tccutil reset .* com.saymore.enhanced$' "$S/state/log")" = 3 ] || fail "권한"
+has "최근 받아쓰기의 녹음과 글" "$S/out" || fail "지원 폴더 내용을 알리지 않음"
 ! grep -q '^security delete-identity' "$S/state/log" || fail "묻지 않고 인증서 삭제"
-sandbox uninstall.sh '제거\ny\n' || fail "두 번째 실행"
+ok
+
+case_name="제거에서 고르면 지원 폴더와 인증서도"
+existing "$APP" com.saymore.enhanced
+sandbox uninstall.sh '제거\ny\ny\n' || fail "종료 코드"
+[ ! -e "$APP" ] && [ ! -e "$SUPPORT" ] && [ -d "$S/home/Documents/SayMore" ] || fail "남음"
 has "security delete-identity -Z ABCDEF" "$S/state/log" || fail "인증서"
 ok
 
-case_name="제거는 예전 비공개 앱과 그 자료를 남김"
+case_name="앱을 먼저 지웠어도 설치 표시가 있으면 제거"
+prepare marker
+install '\n' || fail "설치"
+rm -rf "${APP:?}"
+sandbox uninstall.sh '제거\ny\n\n' || fail "종료 코드"
+[ ! -e "$SUPPORT" ] || fail "남음"
+ok
+
+case_name="제거는 켜진 앱이 닫히길 기다림"
+prepare rmrunning
+existing "$APP" com.saymore.enhanced
+: >"$S/state/running"
+sandbox uninstall.sh '제거\n\n' || fail "종료 코드"
+has "켜져 있습니다" "$S/out" && [ ! -e "$APP" ] || fail "기다리지 않음"
+if grep -Eq '^(kill|pkill|killall|osascript) ' "$S/state/log"; then fail "프로세스를 건드림"; fi
+ok
+
+# B~D: 비공개 앱이 링크이거나 이름이 다른 경우, 공개판을 설치한 적 없는 경우
+keeps() { # 공개판 제거 뒤에도 지원 폴더와 인증서가 남는지
+  existing "$APP" com.saymore.enhanced
+  mkdir -p "$SUPPORT"
+  : >"$S/state/identity"
+  sandbox uninstall.sh '제거\ny\ny\n' || fail "종료 코드"
+  [ ! -e "$APP" ] && [ -d "$SUPPORT" ] && ! grep -q '^security delete-identity' "$S/state/log" || fail "지운 대상이 다름"
+  ok
+}
+case_name="B 비공개 앱이 바로 가기"
+prepare oldlink
+existing "$S/real.app" com.example.saymoreenhanced
+ln -s "$S/real.app" "$S/system/Private.app"
+keeps
+case_name="C 비공개 앱의 이름이 다름"
+prepare oldname
+existing "$S/home/Applications/My Dictation.app" com.example.saymoreenhanced
+keeps
+
+case_name="D 공개판을 설치한 적 없으면 아무것도 지우지 않음"
+prepare never
+existing "$APP" com.example.other
+mkdir -p "$SUPPORT"
+: >"$S/state/identity"
+sandbox uninstall.sh '제거\ny\ny\n' || fail "종료 코드"
+[ -d "$APP" ] && [ -d "$SUPPORT" ] && ! grep -Eq '^(security|tccutil) ' "$S/state/log" || fail "지움"
+ok
+
+case_name="예전 비공개 앱만 있으면 아무것도 지우지 않음"
 prepare keepold
 existing "$APP" com.example.saymoreenhanced
 mkdir -p "$SUPPORT"
 : >"$S/state/identity"
 sandbox uninstall.sh '제거\ny\n' || fail "종료 코드"
-[ -d "$APP" ] && [ -d "$SUPPORT" ] && ! grep -q '^security delete-identity' "$S/state/log" || fail "지움"
+[ -d "$APP" ] && [ -d "$SUPPORT" ] && ! grep -Eq '^(security|tccutil) ' "$S/state/log" || fail "지움"
 ok
 
 case_name="제거 경로가 이상하면 중단"
 prepare badpath
+existing "$APP" com.saymore.enhanced
 for bad in / "$S/home" relative; do
   if sandbox uninstall.sh '제거\n' "SAYMORE_SUPPORT_DIR=$bad"; then fail "$bad"; fi
 done
