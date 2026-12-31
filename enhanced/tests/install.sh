@@ -350,6 +350,47 @@ auto --yes
 [ "$code" = 1 ] && [ ! -s "$S/state/log" ] || fail "종료 코드 $code"
 ok
 
+case_name="에이전트 문서의 긴 설치 명령"
+prepare doc
+# 문서의 명령을 그대로 꺼내 돌린다. 내려받는 설치기만 가짜다.
+block() { awk -v key="$1" '/^```/ { on = !on; next } on && index($0, key) == 1' "$src/AGENT_SETUP.md"; }
+start_line=$(block 'd=$(mktemp') check_line=$(block 'd="<')
+[ -n "$start_line" ] && [ -n "$check_line" ] || fail "문서에서 명령을 찾지 못함"
+mkdir "$S/bin"
+cat >"$S/bin/curl" <<'F'
+#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+cat >"$2" <<'I'
+printf '[4/6]\r가짜 설치 중 %s\r진행' "$*"
+while [ ! -e "$STATE/go" ]; do sleep 0.1; done
+exit 10
+I
+F
+chmod +x "$S/bin/curl"
+for shell in /bin/sh /bin/zsh /bin/bash; do
+  rm -f "$S/state/go"
+  run_doc() { env -i PATH="$S/bin:/usr/bin:/bin" TMPDIR="$S/tmp/" STATE="$S/state" "$shell" -c "$1"; }
+  d=$(run_doc "$start_line") || fail "$shell: 시작 실패"
+  [ -d "$d" ] || fail "$shell: 폴더를 출력하지 않음"
+  line=${check_line/<폴더>/$d}
+  n=0; while ! grep -q '진행' "$d/log" 2>/dev/null && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  run_doc "$line" >"$S/out" 2>&1 || fail "$shell: 진행 확인 실패"
+  has "가짜 설치 중 --no-input" "$S/out" && has "마지막 출력" "$S/out" || fail "$shell: 진행이 안 보임"
+  : >"$S/state/go"
+  n=0; while [ ! -s "$d/rc" ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  [ "$(run_doc "$line")" = 10 ] || fail "$shell: 종료 코드가 안 남음"
+  rm -rf "${d:?}"
+done
+ok
+
+case_name="문서의 태그와 앱 버전이 같음"
+version_built=$(sed -n 's|.*CFBundleShortVersionString</key><string>\([^<]*\)<.*|\1|p' "$src/scripts/build.sh")
+tags=$(grep -ho 'enhanced-v[0-9][0-9.]*[0-9]' "$src/README.md" "$src/AGENT_SETUP.md" | sort -u)
+S="$T/version"; mkdir -p "$S/state"; : >"$S/out"; : >"$S/state/log"
+[ "$tags" = "enhanced-v$version_built" ] || fail "앱 $version_built, 문서 $tags"
+! grep -q 'raw.githubusercontent.com/winminy/SayMore/enhanced-install' "$src/README.md" "$src/AGENT_SETUP.md" || fail "가지 주소가 남음"
+ok
+
 case_name="커밋 해시가 없는 사본"
 prepare nocommit
 cp "$src/scripts/install.sh" "$S/install.sh"

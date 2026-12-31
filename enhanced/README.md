@@ -14,15 +14,15 @@ Apple Silicon 맥에서 한국어와 영어 용어가 섞인 말을 받아쓰고
 **에이전트에게 맡기기.** Claude Code, Codex 같은 터미널 에이전트에 아래 한 문장을 주세요. 사람은 macOS 창의 허용 버튼과 계정 로그인, 키 복사만 합니다.
 
 ```text
-https://raw.githubusercontent.com/winminy/SayMore/enhanced-install/enhanced/AGENT_SETUP.md 를 읽고 그대로 따라 SayMore Enhanced 를 설치하고 세팅해 줘.
+curl -fsSL https://raw.githubusercontent.com/winminy/SayMore/enhanced-v0.2.0/enhanced/AGENT_SETUP.md 로 안내 문서를 받아 전문을 읽고(요약하지 말고), 그대로 따라 SayMore Enhanced 를 설치하고 세팅해 줘.
 ```
 
-**Let an agent do it.** Give your terminal agent this sentence: "Read https://raw.githubusercontent.com/winminy/SayMore/enhanced-install/enhanced/AGENT_SETUP.md and follow it to install and set up SayMore Enhanced." You only click macOS prompts, sign in and copy your own keys.
+**Let an agent do it.** Give your terminal agent this sentence: "Download the guide with `curl -fsSL https://raw.githubusercontent.com/winminy/SayMore/enhanced-v0.2.0/enhanced/AGENT_SETUP.md`, read all of it, and follow it to install and set up SayMore Enhanced." You only click macOS prompts, sign in and copy your own keys.
 
 **직접 설치하기.** Apple Silicon 맥, macOS 15.6 이상, 여유 공간 10GB 이상이 필요합니다. 터미널에 아래 한 줄을 붙여넣으세요.
 
 ```sh
-/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/install.sh)"
+/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.2.0/install.sh)"
 ```
 
 - 설치기가 **내 맥에서** 소스를 빌드하고, 내 맥에서 한 번 만든 인증서(`SayMore Enhanced Local Dev`)로 서명합니다. 개발 도구(Command Line Tools)가 없으면 설치 창을 띄웁니다. 전체 Xcode는 필요 없습니다.
@@ -35,7 +35,7 @@ https://raw.githubusercontent.com/winminy/SayMore/enhanced-install/enhanced/AGEN
 제거 (앱, 저장한 API 키, 권한 설정을 지웁니다):
 
 ```sh
-/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/uninstall.sh)"
+/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.2.0/uninstall.sh)"
 ```
 
 - 설정, 모델, 진단용 최근 녹음과 글이 있는 `~/Library/Application Support/SayMore Enhanced/`는 **따로 묻고 기본으로 남깁니다.** 서명 인증서도 마찬가지입니다. 회의 기록이 있는 `문서/SayMore`는 건드리지 않습니다.

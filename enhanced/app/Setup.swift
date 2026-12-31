@@ -23,17 +23,16 @@ enum Setup {
   }
 
   /// 0 저장, 3 클립보드가 이 서비스의 키가 아님, 4 저장한 키가 이미 있음, 5 키체인 실패
+  /// 저장한 키는 바꾸지 않는다. 교체는 설정 화면에서만 한다.
   /// saved는 지금 저장 여부이며 nil이면 확인하지 못한 것이다. 0이 아니면 클립보드를 그대로 둔다.
   static func saveKey(
-    _ service: Service, replace: Bool, saved: Bool?, from pasteboard: NSPasteboard, into store: KeyStore
+    _ service: Service, saved: Bool?, from pasteboard: NSPasteboard, into store: KeyStore
   ) -> Int32 {
     let change = pasteboard.changeCount
     let key = (pasteboard.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     guard service.accepts(key) else { return 3 }
-    if !replace {
-      guard let saved else { return 5 }
-      if saved { return 4 }
-    }
+    guard let saved else { return 5 }
+    if saved { return 4 }
     guard store.save(key) else { return 5 }
     // 그사이 다른 것을 복사했으면 지우지 않는다.
     if pasteboard.changeCount == change { pasteboard.clearContents() }
@@ -127,15 +126,6 @@ enum Setup {
     }
   }
 
-  // 앱이 꺼져 있을 때만 쓴다. 켜져 있으면 앱이 저장하면서 이 값을 덮는다.
-  static func enablePolish(_ config: URL) {
-    guard let data = try? Data(contentsOf: config),
-      var prefs = try? JSONDecoder().decode(Preferences.self, from: data)
-    else { return }
-    prefs.polish = true
-    try? JSONEncoder().encode(prefs).write(to: config, options: .atomic)
-  }
-
   /// 켜져 있는 앱이 받은 요청. 누구나 보낼 수 있는 알림이라 여기서 하는 일은
   /// 키 다시 읽기와 macOS 권한 요청뿐이다.
   static func apply(_ command: String, to r: Recorder, request: (Access) -> Void = { $0.open() }) {
@@ -152,7 +142,7 @@ enum Setup {
 
   static let usage = """
     --status
-    --save-key elevenlabs|gemini [--replace]
+    --save-key elevenlabs|gemini
     --request-permission microphone|input-monitoring|accessibility
     """
 
@@ -162,10 +152,8 @@ enum Setup {
     let reply = support.appending(path: "setup-status.json")
     switch args.first {
     case "--status" where args.count == 1:
-      // LaunchServices가 띄운 프로세스만 권한을 앱 자신의 것으로 판정받는다.
-      if getppid() == 1 {
-        return report(status(support: support, bundle: Bundle.main.bundleURL, ownPermissions: true, running: running))
-      }
+      // LaunchServices가 띄운 프로세스만 권한을 앱 자신의 것으로 판정받는다. 부모가 먼저 끝난 터미널
+      // 프로세스도 부모가 launchd가 되므로 여기서는 직접 판정하지 않는다.
       let id = UUID().uuidString
       let open = Process()
       open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -193,27 +181,21 @@ enum Setup {
         (try? data.write(to: reply, options: .atomic)) != nil
       else { return 1 }
       return 0
-    case "--save-key":
-      let replace = args.count == 3 && args[2] == "--replace"
-      guard args.count == 2 || replace, let service = Service(rawValue: args[1]) else { break }
+    case "--save-key" where args.count == 2 && Service(rawValue: args[1]) != nil:
+      // 켜져 있는 앱이 저장을 화면에 알려야 하므로 꺼져 있으면 저장하지 않는다.
+      guard running else { return notRunning() }
+      let service = Service(rawValue: args[1])!
       let code = saveKey(
-        service, replace: replace, saved: keySaved(service), from: .general,
-        into: .keychain(account: service.account))
-      if code == 0 {
-        if service == .gemini, !running { enablePolish(Library.live.config) }
-        post("key:" + service.rawValue)
-      }
+        service, saved: keySaved(service), from: .general, into: .keychain(account: service.account))
+      if code == 0 { post("key:" + service.rawValue) }
       print(message(code))
       return code
     case "--request-permission" where args.count == 2 && panes[args[1]] != nil:
-      guard running else {
-        print("앱이 꺼져 있습니다. 먼저 앱을 여세요. (The app is not running. Open it first.)")
-        return 6
-      }
+      guard running else { return notRunning() }
       post("permission:" + args[1])
       print("앱에 권한 요청을 보냈습니다. (Asked the app to request the permission.)")
       return 0
-    case "--status", "--status-write", "--request-permission", "--help": break
+    case "--status", "--status-write", "--save-key", "--request-permission", "--help": break
     default: return nil
     }
     print(usage)
@@ -223,8 +205,8 @@ enum Setup {
   static func message(_ code: Int32) -> String {
     switch code {
     case 0: return "키를 저장하고 클립보드를 비웠습니다. (Saved. Clipboard cleared.)"
-    case 3: return "클립보드의 내용이 이 서비스의 API 키 모양이 아니라 저장하지 않았습니다. (Not this service's key. Nothing changed.)"
-    case 4: return "저장한 키가 이미 있습니다. 바꾸려면 --replace 를 붙이세요. (A key is already saved. Nothing changed.)"
+    case 3: return "클립보드의 내용이 이 서비스의 API 키 모양이 아니라 저장하지 않았습니다. 맞는 키라면 앱의 설정 화면에 붙여넣으세요. (Not this service's key shape. Nothing changed. If it is the right key, paste it in Settings.)"
+    case 4: return "저장한 키가 이미 있어 바꾸지 않았습니다. 바꾸려면 앱의 설정 화면에서 하세요. (A key is already saved. Change it in the app's Settings.)"
     default: return "키체인에 저장하지 못했습니다. 클립보드는 그대로입니다. (Keychain failed. Nothing changed.)"
     }
   }
@@ -232,6 +214,10 @@ enum Setup {
   private static var running: Bool {
     NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
       .contains { $0.processIdentifier != getpid() }
+  }
+  private static func notRunning() -> Int32 {
+    print("앱이 꺼져 있습니다. 먼저 앱을 여세요. (The app is not running. Open it first.)")
+    return 6
   }
   private static func post(_ command: String) {
     DistributedNotificationCenter.default().postNotificationName(

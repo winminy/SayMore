@@ -19,7 +19,7 @@ WORK="" STAGE="" TARGET="" BACKUP="" DONE="" OLD_FOUND=""
 # --no-input: 터미널에서 아무것도 묻지 않는다. --replace: 이미 있는 앱을 바꿔도 된다.
 NO_INPUT="" REPLACE=""
 # --no-input 일 때 사람에게 넘길 일이 있으면 이 종료 코드로 끝낸다. 그 밖의 실패는 1.
-EXIT_EXISTS=10 EXIT_RUNNING=11 EXIT_TOOLS=12
+EXIT_EXISTS=10 EXIT_RUNNING=11 EXIT_TOOLS=1  # 개발 도구는 --no-input 일 때만 12
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\n설치를 멈췄습니다. %s\n' "$*" >&2; exit 1; }
@@ -68,7 +68,7 @@ main() {
   local arg
   for arg in "$@"; do
     case "$arg" in
-      --no-input) NO_INPUT=1 ;;
+      --no-input) NO_INPUT=1 EXIT_TOOLS=12 ;;
       --replace) REPLACE=1 ;;
       *) die "모르는 옵션입니다: $arg (--no-input, --replace)" ;;
     esac
@@ -145,7 +145,7 @@ main() {
   while ! sdk=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || ! xcrun --find swiftc >/dev/null 2>&1; do
     # 설치로 풀리지 않는 실패는 되풀이하지 않고 이유를 보여준다.
     problem=$(xcrun --sdk macosx --find swiftc 2>&1 >/dev/null || :)
-    case "$problem" in *license*) stop "$([ -n "$NO_INPUT" ] && echo "$EXIT_TOOLS" || echo 1)" "Xcode 사용권에 동의해야 합니다. 터미널에서 'sudo xcodebuild -license' 를 실행한 뒤 다시 실행하세요." ;; esac
+    case "$problem" in *license*) stop "$EXIT_TOOLS" "Xcode 사용권에 동의해야 합니다. 터미널에서 'sudo xcodebuild -license' 를 실행한 뒤 다시 실행하세요." ;; esac
     [ "$tries" -lt 3 ] || die "개발 도구를 쓸 수 없습니다. $problem"
     tries=$((tries + 1))
     say "      창이 뜨면 '설치' 를 누르세요."
@@ -155,7 +155,7 @@ main() {
     ask "      설치가 끝나면 Enter 를 누르세요."
   done
   [ "${sdk%%.*}" -ge 26 ] ||
-    stop "$([ -n "$NO_INPUT" ] && echo "$EXIT_TOOLS" || echo 1)" "개발 도구가 오래됐습니다(SDK $sdk). 시스템 설정 → 일반 → 소프트웨어 업데이트에서 'Command Line Tools' 를 갱신한 뒤 다시 실행하세요."
+    stop "$EXIT_TOOLS" "개발 도구가 오래됐습니다(SDK $sdk). 시스템 설정 → 일반 → 소프트웨어 업데이트에서 'Command Line Tools' 를 갱신한 뒤 다시 실행하세요."
 
   trap cleanup EXIT
   trap 'exit 129' HUP

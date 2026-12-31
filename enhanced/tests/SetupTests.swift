@@ -59,7 +59,7 @@ private final class Store: @unchecked Sendable {
     for (service, key) in [(Setup.Service.elevenlabs, eleven), (.gemini, gemini), (.gemini, geminiAQ)] {
       let store = Store()
       copy("  \(key)\n")
-      let code = Setup.saveKey(service, replace: false, saved: false, from: board, into: store.store)
+      let code = Setup.saveKey(service, saved: false, from: board, into: store.store)
       check(code == 0 && store.value == key, "\(service) 종료 코드 \(code)")
       check(left == nil, "\(service) 클립보드가 남음")
     }
@@ -72,24 +72,22 @@ private final class Store: @unchecked Sendable {
     for (service, text) in cases {
       let store = Store()
       copy(text)
-      let code = Setup.saveKey(service, replace: true, saved: false, from: board, into: store.store)
+      let code = Setup.saveKey(service, saved: false, from: board, into: store.store)
       check(code == 3 && store.value == nil, "\(service) 종료 코드 \(code)")
       check(left == text, "\(service) 클립보드가 바뀜")
     }
   }
-  test("이미 있는 키는 --replace 없이 바꾸지 않고, 실패하면 클립보드를 남김") {
+  test("이미 있는 키는 바꾸지 않고, 실패하면 클립보드를 남김") {
     let store = Store()
     store.value = "old"
     copy(eleven)
-    func save(_ replace: Bool, _ saved: Bool?) -> Int32 {
-      Setup.saveKey(.elevenlabs, replace: replace, saved: saved, from: board, into: store.store)
+    func save(_ saved: Bool?) -> Int32 {
+      Setup.saveKey(.elevenlabs, saved: saved, from: board, into: store.store)
     }
-    check(save(false, true) == 4 && store.value == "old" && left == eleven, "있는 키를 바꿈")
-    check(save(false, nil) == 5 && store.value == "old" && left == eleven, "확인하지 못했는데 저장")
+    check(save(true) == 4 && store.value == "old" && left == eleven, "있는 키를 바꿈")
+    check(save(nil) == 5 && store.value == "old" && left == eleven, "확인하지 못했는데 저장")
     store.refusing = true
-    check(save(true, true) == 5 && store.value == "old" && left == eleven, "저장 실패 처리")
-    store.refusing = false
-    check(save(true, true) == 0 && store.value == eleven && left == nil, "교체하지 않음")
+    check(save(false) == 5 && store.value == "old" && left == eleven, "저장 실패 처리")
     for code: Int32 in [0, 3, 4, 5] { print(Setup.message(code)) }
   }
   test("상태는 값 없이 내고, 앱 자신의 권한이 아니면 unknown") {
@@ -134,8 +132,6 @@ private final class Store: @unchecked Sendable {
     check(answer["engine"] as? String == "local" && answer["polish"] as? Bool == true, "저장한 설정")
     try Data("{".utf8).write(to: support.appending(path: "preferences.json"))
     check(status(false)["engine"] as? String == "unknown", "읽지 못한 설정")
-    Setup.enablePolish(support.appending(path: "preferences.json"))
-    check(try Data(contentsOf: support.appending(path: "preferences.json")) == Data("{".utf8), "손상된 설정을 덮음")
     let data = try JSONSerialization.data(withJSONObject: answer, options: .sortedKeys)
     print(String(decoding: data, as: UTF8.self))
   }
@@ -154,6 +150,7 @@ private final class Store: @unchecked Sendable {
     }
     cloud.value = eleven
     apply("key:elevenlabs")
+    check(r.notice == .imported && r.message.contains("ElevenLabs"), "저장을 화면에 알리지 않음")
     check(wait { r.hasCloudKey }, "ElevenLabs 키를 읽지 않음")
     check(!r.prefs.polish, "정돈이 켜짐")
     polish.value = gemini
@@ -163,7 +160,10 @@ private final class Store: @unchecked Sendable {
     apply("key:gemini")
     _ = wait { false }
     check(!r.prefs.polish, "같은 키의 알림이 정돈을 켬")
+    r.notice = nil
+    r.message = ""
     for bad in ["key", "key:other", "read:gemini", "permission:camera", ""] { apply(bad) }
+    check(r.notice == nil && r.message.isEmpty, "모르는 명령을 알림")
     var asked = [Access]()
     for pane in ["microphone", "input-monitoring", "accessibility"] {
       Setup.apply("permission:" + pane, to: r) { asked.append($0) }
@@ -174,7 +174,7 @@ private final class Store: @unchecked Sendable {
     for args in [[], ["--setup"], ["--background"], ["--smoke"], ["--check-audio", "x"]] {
       check(Setup.run(args) == nil, "\(args)를 명령으로 처리")
     }
-    for args in [["--save-key"], ["--save-key", "openai"], ["--save-key", "gemini", eleven], ["--status", "extra"], ["--request-permission", "camera"], ["--help"]] {
+    for args in [["--save-key"], ["--save-key", "openai"], ["--save-key", "gemini", eleven], ["--save-key", "gemini", "--replace"], ["--status", "extra"], ["--request-permission", "camera"], ["--help"]] {
       check(Setup.run(args) == 2, "\(args.first!) 잘못된 인자를 받음")
     }
     check(!["get", "read", "show", "export"].contains { Setup.usage.contains($0) }, "읽기 명령")

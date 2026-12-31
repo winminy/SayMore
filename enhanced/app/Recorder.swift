@@ -578,6 +578,8 @@ final class Recorder: ObservableObject {
 
   // 터미널 명령이 키를 넣었다는 알림. 화면에서 저장한 것과 같게, 키가 실제로 바뀌었을 때만 상태를 새로 잡는다.
   func importedKey(_ service: Setup.Service) {
+    let name = service == .elevenlabs ? "ElevenLabs" : "Gemini"
+    notify(.imported, "터미널 명령이 \(name) API 키를 저장했습니다. 직접 하지 않았다면 설정에서 삭제하세요.")
     switch service {
     case .elevenlabs:
       let previous = cloudKey
