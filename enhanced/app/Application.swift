@@ -73,6 +73,12 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIte
     r = Recorder(.live)
     power = PowerEvents(r)
     setupViews()
+    DistributedNotificationCenter.default().addObserver(
+      forName: Setup.notification, object: nil, queue: .main
+    ) { [weak self] note in
+      guard let r = self?.r, let command = note.object as? String else { return }
+      Setup.apply(command, to: r)
+    }
     r.showMeetingContext = { [weak self] in
       self?.r.expanded = false
       self?.r.editor = .meeting
@@ -273,6 +279,7 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIte
   @main
   struct SayMoreEnhanced {
     @MainActor static func main() {
+      if let code = Setup.run(Array(CommandLine.arguments.dropFirst())) { exit(code) }
       let app = NSApplication.shared
       if CommandLine.arguments.dropFirst().first == "--check-audio" {
         signal(SIGPIPE, SIG_IGN)

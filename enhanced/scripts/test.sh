@@ -17,7 +17,7 @@ grep -Fqx 'BUNDLE_ID="com.saymore.enhanced"' scripts/build.sh &&
 light="migration shortcuts terms render screens
   cloud-disconnect cloud-delay cloud-reject cloud-duplicate cloud-transfer cloud-key
   recorder-disconnect recorder-reject recorder-cancel recorder-engine recorder-settings
-  recorder-meeting recorder-key recorder-switch recorder-interrupt recorder-retry recorder-keychain recorder-mic polish offline install"
+  recorder-meeting recorder-key recorder-switch recorder-interrupt recorder-retry recorder-keychain recorder-mic polish setup offline install"
 root="" speech="" chosen=""
 if [ $# -eq 0 ]; then
   chosen=$light
@@ -78,6 +78,7 @@ run() {
     cloud-*) isolated "$bin" cloud "${1#cloud-}" "$out/$1.key" ;;
     recorder-*) isolated build/fake/Checks recorder "${1#recorder-}" "$out/$1.key" ;;
     polish) isolated build/fake/Checks polish "$out/$1.key" ;;
+    setup) isolated "$bin" setup "$out/$1.key" ;;
     offline)
       printf '%s\n' marker-test >"$TMPDIR/pattern"
       printf '%s\n' "통과 marker-test" >"$TMPDIR/output"
@@ -127,7 +128,7 @@ for group in $chosen; do
     visible=no
     note=" 가짜 엔진이 받은 줄에 키 노출 또는 로그 1MB 초과"
   fi
-  case "$group" in cloud-* | recorder-* | polish)
+  case "$group" in cloud-* | recorder-* | polish | setup)
     # 키는 파일로 넘겨 grep의 인자에도 남기지 않는다. 빈 키 파일은 모든 줄과 일치하므로 먼저 거른다.
     if [ ! -s "$out/$group.key" ]; then
       visible=no

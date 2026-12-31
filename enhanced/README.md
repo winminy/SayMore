@@ -11,7 +11,15 @@ Apple Silicon 맥에서 한국어와 영어 용어가 섞인 말을 받아쓰고
 
 ## 설치 / Install
 
-Apple Silicon 맥, macOS 15.6 이상, 여유 공간 10GB 이상이 필요합니다. 터미널에 아래 한 줄을 붙여넣으세요.
+**에이전트에게 맡기기.** Claude Code, Codex 같은 터미널 에이전트에 아래 한 문장을 주세요. 사람은 macOS 창의 허용 버튼과 계정 로그인, 키 복사만 합니다.
+
+```text
+https://raw.githubusercontent.com/winminy/SayMore/enhanced-install/enhanced/AGENT_SETUP.md 를 읽고 그대로 따라 SayMore Enhanced 를 설치하고 세팅해 줘.
+```
+
+**Let an agent do it.** Give your terminal agent this sentence: "Read https://raw.githubusercontent.com/winminy/SayMore/enhanced-install/enhanced/AGENT_SETUP.md and follow it to install and set up SayMore Enhanced." You only click macOS prompts, sign in and copy your own keys.
+
+**직접 설치하기.** Apple Silicon 맥, macOS 15.6 이상, 여유 공간 10GB 이상이 필요합니다. 터미널에 아래 한 줄을 붙여넣으세요.
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/install.sh)"
@@ -275,7 +283,7 @@ out=$(mktemp -d) && commit=$(git rev-parse HEAD) &&
 
 작업 폴더가 아니라 커밋에 든 내용을 꺼내며, 한 단계라도 실패하면 거기서 멈춥니다.
 
-`enhanced-v<버전>` 태그를 그 커밋에 만들고 두 파일을 릴리스에 첨부합니다. 릴리스 설명에 위 SHA-256을 적고, 버전이 바뀌면 README의 두 명령에 있는 태그도 함께 고칩니다.
+`enhanced-v<버전>` 태그를 그 커밋에 만들고 두 파일을 릴리스에 첨부합니다. 릴리스 설명에 위 SHA-256을 적고, 버전이 바뀌면 README의 두 명령과 [AGENT_SETUP.md](AGENT_SETUP.md)의 설치 명령에 있는 태그도 함께 고칩니다. AGENT_SETUP.md가 쓰는 `--no-input`과 앱 명령은 `enhanced-v0.2.0`부터 들어가므로, 이 문서를 공개 가지에 올릴 때 그 릴리스를 함께 만드세요.
 
 ## 라이선스 / License
 

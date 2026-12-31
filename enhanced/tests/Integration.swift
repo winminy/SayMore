@@ -25,6 +25,7 @@ let temporary = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TMPDIR
     if args[1] == "recorder" {
       exit(runRecorderTests(args[2], root: temporary, keyFile: args[3]) == 0 ? 0 : 1)
     }
+    if args[1] == "setup" { exit(runSetupTests(root: temporary, keyFile: args[2]) == 0 ? 0 : 1) }
     if args[1] == "polish" {
       exit(runPolishTests(root: temporary, keyFile: args[2]) == 0 ? 0 : 1)
     }

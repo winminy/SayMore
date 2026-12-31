@@ -16,9 +16,14 @@ OLD_IDS="com.*.saymoreenhanced"
 CERT="SayMore Enhanced Local Dev"
 
 WORK="" STAGE="" TARGET="" BACKUP="" DONE="" OLD_FOUND=""
+# --no-input: 터미널에서 아무것도 묻지 않는다. --replace: 이미 있는 앱을 바꿔도 된다.
+NO_INPUT="" REPLACE=""
+# --no-input 일 때 사람에게 넘길 일이 있으면 이 종료 코드로 끝낸다. 그 밖의 실패는 1.
+EXIT_EXISTS=10 EXIT_RUNNING=11 EXIT_TOOLS=12
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\n설치를 멈췄습니다. %s\n' "$*" >&2; exit 1; }
+stop() { local code=$1; shift; printf '\n설치를 멈췄습니다. %s\n' "$*" >&2; exit "$code"; }
 ask() { local answer; printf '%s ' "$1"; IFS= read -r answer || die "입력을 받지 못했습니다."; REPLY=$answer; }
 bundle_id() { /usr/bin/plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null || :; }
 
@@ -46,14 +51,30 @@ remove_leftovers() {
   done
 }
 
+app_running() {
+  [ -n "$(lsappinfo find "bundleid=$BUNDLE_ID" 2>/dev/null)" ] ||
+    { [ -n "$OLD_FOUND" ] && [ -n "$(lsappinfo find "bundleid=$OLD_FOUND" 2>/dev/null)" ]; }
+}
+
 wait_until_closed() {
-  while [ -n "$(lsappinfo find "bundleid=$BUNDLE_ID" 2>/dev/null)" ] ||
-    { [ -n "$OLD_FOUND" ] && [ -n "$(lsappinfo find "bundleid=$OLD_FOUND" 2>/dev/null)" ]; }; do
+  while app_running; do
+    [ -z "$NO_INPUT" ] ||
+      stop "$EXIT_RUNNING" "SayMore Enhanced 가 켜져 있습니다. 메뉴 막대에서 종료한 뒤 다시 실행하세요. (Quit the app, then run again.)"
     ask "SayMore Enhanced 가 켜져 있습니다. 메뉴 막대에서 종료한 뒤 Enter 를 누르세요."
   done
 }
 
 main() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --no-input) NO_INPUT=1 ;;
+      --replace) REPLACE=1 ;;
+      *) die "모르는 옵션입니다: $arg (--no-input, --replace)" ;;
+    esac
+  done
+  # 하위 명령이 터미널 입력을 기다리지 못하게 한다.
+  if [ -n "$NO_INPUT" ]; then exec </dev/null; export GIT_TERMINAL_PROMPT=0; fi
   [ "$(id -u)" != 0 ] || die "sudo 없이 실행하세요."
   case "${HOME:-}" in /?*) ;; *) die "HOME 폴더를 알 수 없습니다." ;; esac
   local apps=${SAYMORE_APP_DIR:-} support=${SAYMORE_SUPPORT_DIR:-$HOME/Library/Application Support/$NAME}
@@ -84,17 +105,27 @@ main() {
 
   say "SayMore Enhanced 를 설치합니다. 1.2GB 안팎을 내려받고, 개발 도구가 없으면 더 받습니다."
   say "설치 위치: $apps/$NAME.app"
+  if [ -n "$NO_INPUT" ]; then
+    if [ -z "$REPLACE" ] && { [ -n "$found" ] || [ -n "$old" ]; }; then
+      stop "$EXIT_EXISTS" "이미 설치한 앱이 있어 바꾸지 않았습니다: ${old:-$found/$NAME.app}
+바꾸려면 사용자에게 확인한 뒤 --replace 를 붙이세요. (An app already exists. Ask the user, then add --replace.)"
+    fi
+    # 빌드하기 전에 알려 준다. 끝에서도 다시 확인한다.
+    wait_until_closed
+  fi
   if [ -n "$old" ]; then
     say ""
     say "예전 비공개 SayMore Enhanced 가 있습니다: $old"
     say "교체하면 그 앱 대신 공개판을 씁니다. 모델과 설정은 그대로 두고, 권한과 API 키는 다시 넣어야 합니다."
-    ask "교체하려면 '교체'(replace) 를 입력하세요. 그냥 Enter 를 누르면 그만둡니다:"
-    case "$REPLY" in 교체 | replace) ;; *) die "아무것도 바꾸지 않았습니다." ;; esac
+    if [ -z "$REPLACE" ]; then
+      ask "교체하려면 '교체'(replace) 를 입력하세요. 그냥 Enter 를 누르면 그만둡니다:"
+      case "$REPLY" in 교체 | replace) ;; *) die "아무것도 바꾸지 않았습니다." ;; esac
+    fi
   fi
   if [ -e "$SYSTEM_APPS/SayMore.app" ]; then
     say "원래 SayMore 는 그대로 둡니다. 기본 단축키가 겹치고 '문서/SayMore' 폴더를 함께 씁니다."
   fi
-  ask "계속하려면 Enter, 그만두려면 Ctrl+C 를 누르세요. (Enter to continue, Ctrl+C to quit)"
+  [ -n "$NO_INPUT" ] || ask "계속하려면 Enter, 그만두려면 Ctrl+C 를 누르세요. (Enter to continue, Ctrl+C to quit)"
 
   say "[1/6] 맥 확인"
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] || die "Apple Silicon(M1 이상) 맥이 필요합니다."
@@ -114,15 +145,17 @@ main() {
   while ! sdk=$(xcrun --sdk macosx --show-sdk-version 2>/dev/null) || ! xcrun --find swiftc >/dev/null 2>&1; do
     # 설치로 풀리지 않는 실패는 되풀이하지 않고 이유를 보여준다.
     problem=$(xcrun --sdk macosx --find swiftc 2>&1 >/dev/null || :)
-    case "$problem" in *license*) die "Xcode 사용권에 동의해야 합니다. 터미널에서 'sudo xcodebuild -license' 를 실행한 뒤 다시 실행하세요." ;; esac
+    case "$problem" in *license*) stop "$([ -n "$NO_INPUT" ] && echo "$EXIT_TOOLS" || echo 1)" "Xcode 사용권에 동의해야 합니다. 터미널에서 'sudo xcodebuild -license' 를 실행한 뒤 다시 실행하세요." ;; esac
     [ "$tries" -lt 3 ] || die "개발 도구를 쓸 수 없습니다. $problem"
     tries=$((tries + 1))
     say "      창이 뜨면 '설치' 를 누르세요."
     xcode-select --install >/dev/null 2>&1 || :
+    [ -z "$NO_INPUT" ] ||
+      stop "$EXIT_TOOLS" "개발 도구(Command Line Tools)가 필요합니다. 화면의 설치 창에서 '설치' 를 누르고, 끝나면 다시 실행하세요. (Finish the Command Line Tools install, then run again.)"
     ask "      설치가 끝나면 Enter 를 누르세요."
   done
   [ "${sdk%%.*}" -ge 26 ] ||
-    die "개발 도구가 오래됐습니다(SDK $sdk). 시스템 설정 → 일반 → 소프트웨어 업데이트에서 'Command Line Tools' 를 갱신한 뒤 다시 실행하세요."
+    stop "$([ -n "$NO_INPUT" ] && echo "$EXIT_TOOLS" || echo 1)" "개발 도구가 오래됐습니다(SDK $sdk). 시스템 설정 → 일반 → 소프트웨어 업데이트에서 'Command Line Tools' 를 갱신한 뒤 다시 실행하세요."
 
   trap cleanup EXIT
   trap 'exit 129' HUP

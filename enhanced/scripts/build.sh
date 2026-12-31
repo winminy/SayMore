@@ -39,6 +39,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>LSUIElement</key><true/>
+<key>SayMoreSetupCLI</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>목소리를 글자로 바꾸려고 마이크를 씁니다</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSDocumentsFolderUsageDescription</key><string>로컬 맥락과 회의 녹음을 읽고 저장합니다.</string>

@@ -328,7 +328,7 @@ final class Recorder: ObservableObject {
       }
     }
   }
-  private func loadCloudKey() {
+  private func loadCloudKey(then done: @escaping () -> Void = {}) {
     useKeyStore("API 키를 확인하고 있습니다.", { $0.read() }) { [weak self] reading in
       guard let self else { return }
       cloudKey = nil
@@ -338,6 +338,7 @@ final class Recorder: ObservableObject {
       case .missing: break
       case .failed: keyLeft = true
       }
+      done()
     }
   }
   /// 저장을 시작하면 true. 완료와 실패는 cloudStatus에 적고, 실패는 message로도 알린다.
@@ -540,7 +541,7 @@ final class Recorder: ObservableObject {
     }
   }
 
-  private func loadPolishKey() {
+  private func loadPolishKey(then done: @escaping () -> Void = {}) {
     usePolishKeyStore("API 키를 확인하고 있습니다.", { $0.read() }) { [weak self] reading in
       guard let self else { return }
       polishKey = nil
@@ -550,6 +551,7 @@ final class Recorder: ObservableObject {
       case .missing: break
       case .failed: polishKeyLeft = true
       }
+      done()
     }
   }
 
@@ -572,6 +574,28 @@ final class Recorder: ObservableObject {
       }
     }
     return true
+  }
+
+  // 터미널 명령이 키를 넣었다는 알림. 화면에서 저장한 것과 같게, 키가 실제로 바뀌었을 때만 상태를 새로 잡는다.
+  func importedKey(_ service: Setup.Service) {
+    switch service {
+    case .elevenlabs:
+      let previous = cloudKey
+      loadCloudKey { [weak self] in
+        guard let self, cloudKey != previous else { return }
+        cloudVerified = false
+        cloudPause = nil
+        announcedCloudReason = nil
+      }
+    case .gemini:
+      let previous = polishKey
+      loadPolishKey { [weak self] in
+        guard let self, polishKey != nil, polishKey != previous else { return }
+        polishVerified = false
+        polishPause = nil
+        prefs.polish = true
+      }
+    }
   }
 
   func deletePolishKey() {

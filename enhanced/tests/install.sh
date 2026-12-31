@@ -285,6 +285,71 @@ has "켜져 있습니다" "$S/out" || fail "안내 없음"
 if grep -Eq '^(kill|pkill|killall|osascript) ' "$S/state/log"; then fail "프로세스를 건드림"; fi
 ok
 
+# ---- 터미널 입력 없이 (--no-input, --replace) ----
+auto() { # <옵션>... : 입력 없이 실행하고 종료 코드를 code에 남긴다. 입력을 읽으면 '교체'가 들어가므로 드러난다.
+  code=0
+  printf '교체\n\n\n' | env -i PATH="$T/fake:/usr/bin:/bin" HOME="$S/home" TMPDIR="$S/tmp/" STATE="$S/state" LANG=en_US.UTF-8 \
+    ${AUTO_ENV:-} /bin/bash "$S/install.sh" "$@" >"$S/out" 2>&1 || code=$?
+  AUTO_ENV= # sh에서는 함수 앞의 대입이 남는다
+}
+quiet() { ! grep -q 'Enter\|입력하세요' "$S/out" || fail "입력을 요청함"; }
+
+case_name="입력 없이 새 설치"
+prepare auto
+auto --no-input
+[ "$code" = 0 ] && [ "$(version)" = 1 ] || fail "종료 코드 $code"
+quiet
+clean
+ok
+
+case_name="입력 없이: 기존 앱은 --replace 없이는 그대로"
+: >"$S/state/log"
+AUTO_ENV=FAKE_VERSION=2 auto --no-input
+[ "$code" = 10 ] && [ "$(version)" = 1 ] || fail "종료 코드 $code"
+! grep -q '^git\|^curl\|^security' "$S/state/log" || fail "바꾸기 전에 무언가 함"
+AUTO_ENV=FAKE_VERSION=2 auto --no-input --replace
+[ "$code" = 0 ] && [ "$(version)" = 2 ] || fail "교체 종료 코드 $code"
+quiet
+ok
+
+case_name="입력 없이: 예전 비공개 앱"
+prepare autoold
+existing "$APP" com.example.saymoreenhanced
+auto --no-input
+[ "$code" = 10 ] && [ "$(version)" = old ] && [ ! -e "$SUPPORT" ] || fail "종료 코드 $code"
+auto --no-input --replace
+[ "$code" = 0 ] && [ "$(version)" = 1 ] || fail "교체 종료 코드 $code"
+[ "$(cat "$S/system/$NAME (이전 "*").app/Contents/version")" = old ] || fail "예전 앱을 남기지 않음"
+quiet
+ok
+
+case_name="입력 없이: 켜진 앱은 기다리지 않음"
+prepare autorun
+existing "$APP" com.saymore.enhanced
+: >"$S/state/running"
+auto --no-input --replace
+[ "$code" = 11 ] && [ "$(version)" = old ] || fail "종료 코드 $code"
+! grep -q '^git\|^curl' "$S/state/log" || fail "빌드부터 함"
+ok
+
+case_name="입력 없이: 개발 도구"
+prepare autotools
+AUTO_ENV=FAKE_XCRUN_ERROR=missing auto --no-input
+[ "$code" = 12 ] && [ "$(grep -c '^xcode-select ' "$S/state/log")" = 1 ] && has "다시 실행" "$S/out" || fail "없음: 종료 코드 $code"
+AUTO_ENV=FAKE_SDK=15.4 auto --no-input
+[ "$code" = 12 ] && has "갱신" "$S/out" || fail "오래됨: 종료 코드 $code"
+AUTO_ENV=FAKE_XCRUN_ERROR=license auto --no-input
+[ "$code" = 12 ] && has "xcodebuild -license" "$S/out" || fail "사용권: 종료 코드 $code"
+[ ! -e "$APP" ] || fail "설치됨"
+quiet
+ok
+
+case_name="모르는 옵션"
+prepare autobad
+auto --yes
+[ "$code" = 1 ] && [ ! -s "$S/state/log" ] || fail "종료 코드 $code"
+ok
+
 case_name="커밋 해시가 없는 사본"
 prepare nocommit
 cp "$src/scripts/install.sh" "$S/install.sh"
