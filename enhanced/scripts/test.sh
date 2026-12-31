@@ -17,7 +17,7 @@ grep -Fqx 'BUNDLE_ID="com.saymore.enhanced"' scripts/build.sh &&
 light="migration shortcuts terms render screens
   cloud-disconnect cloud-delay cloud-reject cloud-duplicate cloud-transfer cloud-key
   recorder-disconnect recorder-reject recorder-cancel recorder-engine recorder-settings
-  recorder-meeting recorder-key recorder-switch recorder-interrupt recorder-retry recorder-keychain polish offline"
+  recorder-meeting recorder-key recorder-switch recorder-interrupt recorder-retry recorder-keychain polish offline install"
 root="" speech="" chosen=""
 if [ $# -eq 0 ]; then
   chosen=$light
@@ -72,6 +72,7 @@ run() {
     render) "$bin" render "$PWD/docs" ;;
     screens) isolated build/fake/Checks screens "$PWD/docs" ;;
     meter) "$bin" meter "$speech" ;;
+    install) sh tests/install.sh ;;
     cloud-*) isolated "$bin" cloud "${1#cloud-}" "$out/$1.key" ;;
     recorder-*) isolated build/fake/Checks recorder "${1#recorder-}" "$out/$1.key" ;;
     polish) isolated build/fake/Checks polish "$out/$1.key" ;;

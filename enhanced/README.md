@@ -9,6 +9,27 @@ Apple Silicon 맥에서 한국어와 영어 용어가 섞인 말을 받아쓰고
 
 [글자](docs/detail-recording.png) · [큰 글자](docs/type-recording.png) 위의 녹음 알약
 
+## 설치 / Install
+
+Apple Silicon 맥, macOS 15.6 이상, 여유 공간 10GB 이상이 필요합니다. 터미널에 아래 한 줄을 붙여넣으세요.
+
+```sh
+/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/install.sh)"
+```
+
+- 설치기가 **내 맥에서** 소스를 빌드하고, 내 맥에서 한 번 만든 인증서(`SayMore Enhanced Local Dev`)로 서명합니다. 개발 도구(Command Line Tools)가 없으면 설치 창을 띄웁니다. 전체 Xcode는 필요 없습니다.
+- uv, Python, 로컬 인식 모델(약 1GB)까지 받고 `/Applications`에 설치합니다. 쓸 수 없으면 `~/Applications`에 설치합니다. `sudo`는 쓰지 않습니다.
+- 끝나면 앱 설정 화면이 열립니다. 권한 세 가지를 켜고, 원하면 본인의 API 키를 넣으세요. 키가 없어도 로컬 인식으로 쓸 수 있습니다.
+- 새 버전은 그 버전의 설치 명령을 다시 실행하세요. 받은 모델과 인증서는 다시 씁니다.
+
+제거 (회의 기록이 있는 `문서/SayMore`는 남깁니다):
+
+```sh
+/bin/bash -c "$(curl -fsSL https://github.com/winminy/SayMore/releases/download/enhanced-v0.1.0/uninstall.sh)"
+```
+
+**English.** On an Apple Silicon Mac with macOS 15.6+ and 10 GB free, paste the install command above into Terminal. It builds the app on your Mac, signs it with a certificate created on your Mac, downloads the local model (about 1 GB) and opens Settings, where you grant permissions and optionally enter your own API keys. No Xcode or `sudo` is needed. Run the uninstall command to remove the app, models, settings and saved keys. Your `Documents/SayMore` folder is kept.
+
 ## 먼저 확인할 것
 
 - **기존 SayMore와 함께 켜면 단축키가 겹칩니다.** Enhanced의 기본 받아쓰기 키인 **오른쪽 ⌘ + 오른쪽 ⌥**는 기존 SayMore에서 설정 창을 여는 키입니다. 한쪽 앱을 종료하거나, [단축키 설정](#받아쓰기와-회의)에서 Enhanced의 키를 오른쪽 ⌥가 없는 조합으로 바꾸세요.
@@ -21,7 +42,7 @@ ElevenLabs로 말하는 동안 음성을 전송해 실시간으로 인식합니�
 ## 시작하기
 
 - Apple Silicon, macOS 15 이상이 필요합니다. macOS 26부터 Liquid Glass를 사용하며 투명도 줄이기 설정을 따릅니다.
-- 빌드에는 macOS 26 이상 SDK가 포함된 Xcode와 Swift 도구가 필요합니다. 첫 실행 전에 [uv](https://docs.astral.sh/uv/)를 설치하세요. Homebrew를 쓴다면 `brew install uv`로 설치할 수 있습니다.
+- 빌드에는 macOS 26 이상 SDK가 포함된 Command Line Tools(또는 Xcode)가 필요합니다. 직접 빌드할 때는 첫 실행 전에 [uv](https://docs.astral.sh/uv/)를 설치하세요. Homebrew를 쓴다면 `brew install uv`로 설치할 수 있습니다.
 - **처음 열 때 경고가 뜨면** 파일 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**를 선택하세요.
 
 ### 소스에서 직접 빌드
@@ -162,7 +183,7 @@ ElevenLabs에는 키워드 파일의 단어만 위에서부터 보냅니다. 앞
 
 SayMore Enhanced (`com.saymore.enhanced`) is a menu bar app for Korean dictation with English terminology and meeting transcripts. Dictation uses ElevenLabs once you save an API key, and a local model otherwise. Meetings are always transcribed locally. Local recognition uses one Qwen3-ASR 0.6B 8-bit MLX worker, with Silero VAD to select speech. The interface is in Korean.
 
-**Requirements and build.** Use an Apple Silicon Mac with macOS 15+, Xcode with the macOS 26+ SDK and uv. To build from source, run `./scripts/build.sh` inside `enhanced/`, then `open "build/SayMore Enhanced.app"`. Run the test commands from this same directory.
+**Requirements and build.** Use an Apple Silicon Mac with macOS 15+, Command Line Tools (or Xcode) with the macOS 26+ SDK and uv. To build from source, run `./scripts/build.sh` inside `enhanced/`, then `open "build/SayMore Enhanced.app"`. Run the test commands from this same directory.
 
 **First launch.** Open SayMore Enhanced.app. If macOS shows a warning, verify the source, then choose **System Settings → Privacy & Security → Open Anyway**. A fresh installation provisions isolated Python 3.12 dependencies and verifies about 1 GB of model files under `~/Library/Application Support/SayMore Enhanced/models/` using SHA-256. Allow Microphone, Accessibility for focused paste, and Documents access.
 
@@ -215,6 +236,20 @@ SAYMORE_MEETING_TEST="$STTBENCH_DATA" SAYMORE_CAPTURE="$PWD/build/meeting-live.p
 ```sh
 python3 tests/metrics.py "$CASE_DIR/trace.json"
 ```
+
+## 릴리스 만들기 / Releasing
+
+`scripts/install.sh`의 `COMMIT=RELEASE_COMMIT` 자리는 저장소에서 바꾸지 않습니다. 릴리스에 올릴 사본에만 그 버전의 40자 커밋 해시를 적습니다. 커밋을 푸시한 뒤 저장소 루트에서 실행하세요.
+
+```sh
+out=$(mktemp -d)
+sed "s/^COMMIT=RELEASE_COMMIT$/COMMIT=$(git rev-parse HEAD)/" enhanced/scripts/install.sh >"$out/install.sh"
+grep -E '^COMMIT=[0-9a-f]{40}$' "$out/install.sh"
+cp enhanced/scripts/uninstall.sh "$out/"
+shasum -a 256 "$out"/*.sh
+```
+
+`enhanced-v<버전>` 태그를 그 커밋에 만들고 두 파일을 릴리스에 첨부합니다. 릴리스 설명에 위 SHA-256을 적고, 버전이 바뀌면 README의 두 명령에 있는 태그도 함께 고칩니다.
 
 ## 라이선스 / License
 

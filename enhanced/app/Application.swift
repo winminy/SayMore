@@ -127,7 +127,9 @@ final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuIte
     NSLog(
       "SayMore access: microphoneStatus=%d listen=%d shortcutUnavailable=%d pasteBlocked=%d",
       AVCaptureDevice.authorizationStatus(for: .audio).rawValue, r.listening, keys.warning != nil, r.pasteBlocked)
-    if !CommandLine.arguments.contains("--background"),
+    if CommandLine.arguments.contains("--setup") {
+      show(.settings)  // 설치기가 연 첫 화면에서 권한과 키를 넣는다
+    } else if !CommandLine.arguments.contains("--background"),
       first || r.micBlocked || r.pasteBlocked || keys.warning != nil || keys.windowWarning != nil || !r.recovery.isEmpty
         || !r.message.isEmpty
     {

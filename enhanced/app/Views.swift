@@ -660,6 +660,10 @@ struct SettingsView: View {
               Button("다시 연결") { r.reconnectCloud() }.glassButton()
             }
           }
+          Link("키 발급 페이지 열기 ↗", destination: URL(string: "https://elevenlabs.io/app/settings/api-keys")!)
+            .font(.callout).underline()
+          Text("가입 → 키 만들기(음성 인식 권한만, 크레딧 상한 설정) → 붙여넣고 저장. 만 18세 이상, 무료 계정은 비상업 용도만 됩니다.")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
           Text("ElevenLabs를 쓰면 음성과 단어 목록이 미국 서버로 전송되고 보관됩니다. 민감한 내용은 로컬을 선택하세요. 무료 계정은 보관을 끌 수 없으며, 학습 사용은 ElevenLabs 계정 설정에서 거부할 수 있습니다.")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
@@ -682,6 +686,10 @@ struct SettingsView: View {
               Button("다시 연결") { r.reconnectPolish() }.glassButton()
             }
           }
+          Link("키 발급 페이지 열기 ↗", destination: URL(string: "https://aistudio.google.com/apikey")!)
+            .font(.callout).underline()
+          Text("로그인 → Create API key → 붙여넣고 저장. 만 18세 이상만 쓸 수 있습니다.")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
           Text("켜면 받아쓴 글과 사전 단어가 Google Gemini로 전송됩니다. 무료 등급은 보낸 글이 Google의 제품 개선에 쓰이거나 사람이 볼 수 있으니 민감한 내용은 끄고 사용하세요.")
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

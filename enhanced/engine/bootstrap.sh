@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")"
 root="$1"
 mkdir -p "$root"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+export PATH="$root/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 export UV_PYTHON_INSTALL_DIR="$root/python" UV_CACHE_DIR="$root/cache" HF_HOME="$root/hf"
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
 unset PYTHONHOME PYTHONPATH VIRTUAL_ENV
