@@ -400,3 +400,23 @@ done
 if sandbox uninstall.sh '제거\n' HOME=; then fail "빈 HOME"; fi
 [ -d "$S/home" ] || fail "지움"
 ok
+
+case_name="로캘이 달라도 같은 소스를 빌드"
+# 두 스크립트의 app/ 글롭을 그대로 꺼내 로캘마다 펼친다. [A-Z] 는 UTF-8 로캘에서 icon.swift 까지 잡는다.
+S="$T/locale"
+mkdir -p "$S"
+for script in build test; do
+  glob=$(grep -o 'app/[^ ]*\*\.swift' "$src/scripts/$script.sh")
+  for locale in C en_US.UTF-8 ko_KR.UTF-8; do
+    env -i LANG=$locale /bin/sh -c "printf '%s\n' $glob" | LC_ALL=C sort >"$S/$locale"
+  done
+  cmp -s "$S/C" "$S/en_US.UTF-8" && cmp -s "$S/C" "$S/ko_KR.UTF-8" &&
+    grep -qx app/Recorder.swift "$S/C" && ! grep -qx app/icon.swift "$S/C" || fail "$script.sh"
+done
+ok
+
+case_name="소수점이 쉼표인 로캘에서도 진행률 표시"
+prepare comma
+install '\n' LANG=de_DE.UTF-8 || fail "종료 코드"
+has "███████░░░ 68%" "$S/out" || fail "진행 막대"
+ok

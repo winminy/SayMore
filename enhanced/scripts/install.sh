@@ -259,7 +259,8 @@ install_uv() {
 
 # 입력이 없으면 엔진은 환경과 모델만 준비하고 끝난다.
 prepare_model() {
-  printf '' | /bin/sh "$1/Contents/Resources/engine/bootstrap.sh" "$2" | awk '
+  # 소수점이 쉼표인 로캘의 awk 는 0.68 을 0 으로 읽는다.
+  printf '' | /bin/sh "$1/Contents/Resources/engine/bootstrap.sh" "$2" | LC_ALL=C awk '
     function text() { sub(/^[^:]*: "/, ""); sub(/"}$/, ""); return $0 }
     /^[{]"progress": / {
       split($0, a, ": "); p = int(a[2] * 100)
